@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#172554">
+<title>タカヒサのQRチャット</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1224;--panel:#17233d;--line:#31415f;--accent:#67e8f9;--muted:#a8b5cc}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1224,#172554);color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:760px;margin:auto;padding:22px 16px 50px}.hero{text-align:center;padding:16px 0 20px}.hero h1{font-size:26px;margin:0 0 8px}.hero p{color:var(--muted);margin:0}
+.card{background:#17233d;border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 12px 30px #0003}
+h2{font-size:18px;margin:0 0 12px}.row{display:flex;gap:9px;flex-wrap:wrap}
+button,.filebtn{border:0;border-radius:12px;padding:12px 15px;font-size:15px;font-weight:700;background:var(--accent);color:#082032;cursor:pointer}
+button.secondary{background:#334766;color:#fff}button:disabled{opacity:.4;cursor:not-allowed}
+input{width:100%;padding:13px;border-radius:11px;border:1px solid var(--line);background:#0c1730;color:white;font-size:16px;margin:6px 0 12px}
+.small{font-size:13px;color:var(--muted);line-height:1.6}.status{padding:10px 12px;border-radius:10px;background:#0c1730;color:#cbd5e1;font-size:14px;line-height:1.5}
+#qr{background:white;padding:12px;border-radius:12px;display:inline-block;max-width:100%;overflow-wrap:anywhere}#qr img{max-width:100%;height:auto}
+#messages{height:260px;overflow:auto;background:#0c1730;border-radius:12px;padding:10px;margin:12px 0}
+.msg{padding:8px 10px;background:#243654;border-radius:10px;margin:7px 0;overflow-wrap:anywhere}.msg b{color:var(--accent)}
+#camera{width:100%;max-width:440px;border-radius:12px;background:#000;display:none}
+.hidden{display:none!important}.tag{display:inline-block;padding:4px 8px;border-radius:99px;background:#243654;color:#b6f3ff;font-size:12px;margin:3px}
+footer{font-size:12px;color:#9aabc4;text-align:center;margin-top:22px}
+</style>
+</head>
+<body>
+<main>
+ <header class="hero"><h1>💬 タカヒサのQRチャット</h1><p>同じWi-Fi内で、QRコードを使って直接接続する試作品</p></header>
+ <section class="card">
+  <h2>① あなたの名前</h2>
+  <input id="nickname" maxlength="20" placeholder="ニックネーム（例：タカヒサ）">
+  <div class="row">
+   <button id="hostBtn">ルームを作る（親機）</button>
+   <button id="joinBtn" class="secondary">友達のQRから参加</button>
+  </div>
+  <p class="small">親機がチャットを開いたままにして、参加者ごとに招待QRを作るよ。アカウント登録は不要！</p>
+ </section>
+
+ <section id="hostPanel" class="card hidden">
+  <h2>② 友達を招待</h2>
+  <p class="small">「招待QRを作る」を押して、友達に画面を読み取ってもらってね。友達が作った返事QRを、下のカメラで読み取ると接続されるよ。</p>
+  <div class="row"><button id="inviteBtn">招待QRを作る</button><button id="scanAnswerBtn" class="secondary">返事QRを読み取る</button></div>
+  <p id="hostState" class="status">まだ招待していないよ。</p>
+  <div id="hostQrWrap" class="hidden"><div id="hostQr"></div><p class="small">友達はiPad/iPhoneのカメラで読み取ってSafariで開いてね。</p></div>
+  <video id="camera" playsinline></video>
+  <canvas id="scanCanvas" class="hidden"></canvas>
+ </section>
+
+ <section id="joinPanel" class="card hidden">
+  <h2>② 親機に接続</h2>
+  <p class="small">親機の招待QRをカメラで読み取るか、招待リンクをこのページで開いてね。</p>
+  <button id="scanInviteBtn">招待QRを読み取る</button>
+  <video id="joinCamera" playsinline class="hidden"></video>
+  <canvas id="joinCanvas" class="hidden"></canvas>
+  <p id="joinState" class="status">招待QRを待っているよ。</p>
+  <div id="answerWrap" class="hidden"><p class="small">この返事QRを親機に読み取ってもらってね。</p><div id="answerQr"></div></div>
+ </section>
+
+ <section id="chatPanel" class="card hidden">
+  <h2>③ チャット <span id="peerCount" class="tag">接続 0人</span></h2>
+  <div id="messages"></div>
+  <div class="row"><input id="message" placeholder="メッセージを入力" style="flex:1;min-width:180px;margin:0"><button id="sendBtn">送信</button></div>
+  <p class="small">親機はこのページを閉じないでね。参加者は親機を経由してメッセージを共有するよ。</p>
+ </section>
+ <section class="card">
+  <h2>⚠️ 試作品について</h2>
+  <p class="small">この版はWebRTCの直接通信を使い、通信中継サービスやアカウント登録を使わない設計だよ。接続のためのQR表示・読み取りライブラリはCDNから読み込むため、最初のページ表示時にはインターネット接続が必要。QR内の接続情報は長くなることがあり、端末やWi-Fiの設定によって接続できない場合もあるよ。</p>
+  <p class="small">同じWi-Fi内での少人数テスト用。インターネット越しの接続、暗号化されたユーザー管理、ルームの永続保存には対応していないよ。招待QR・返事QRは第三者に見せないでね。</p>
+ </section>
+ <footer>タカヒサのチャットルーム・ローカルP2P試作版</footer>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ let role="", name="", peers=new Map(), pending=null, scanStream=null, scanTarget="";
+ const setStatus=(id,s)=>$(id).textContent=s;
+ const show=(id)=>$(id).classList.remove("hidden");
+ const hide=(id)=>$(id).classList.add("hidden");
+ function qr(el,data){$(el).innerHTML=""; if(!window.QRCode){$(el).textContent="QRライブラリを読み込めなかったよ。インターネット接続を確認してね。";return;}
+   try{new QRCode($(el),{text:location.origin+location.pathname+"#"+encodeURIComponent(JSON.stringify(data)),width:260,height:260,correctLevel:QRCode.CorrectLevel.L});}
+   catch(e){$(el).textContent="QRに情報を入れきれなかったよ。";}}
+ function addMsg(who,text){const d=document.createElement("div");d.className="msg";const b=document.createElement("b");b.textContent=who+"：";d.append(b,document.createTextNode(text));$("messages").append(d);$("messages").scrollTop=$("messages").scrollHeight;}
+ function count(){const n=role==="host"?peers.size:(peers.size?1:0);$("peerCount").textContent="接続 "+n+"人";}
+ function sendToAll(obj,except){for(const [id,p] of peers){if(id!==except&&p.dc&&p.dc.readyState==="open")p.dc.send(JSON.stringify(obj));}}
+ function attach(pc,id,remoteName,isHost){
+   const item={pc,dc:null,name:remoteName};peers.set(id,item);
+   pc.ondatachannel=e=>wire(e.channel,id);
+   function wire(dc,id2){item.dc=dc;dc.onopen=()=>{count();addMsg("システム",remoteName+" が参加したよ！");if(role==="host")sendToAll({type:"system",text:remoteName+" が参加したよ"},id2);};
+    dc.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==="chat"){addMsg(m.name,m.text);if(role==="host")sendToAll(m,id2);}else if(m.type==="system"){addMsg("システム",m.text);}}catch{}};
+    dc.onclose=()=>{peers.delete(id2);count();addMsg("システム",remoteName+" の接続が切れたよ");};}
+   if(!isHost){const dc=pc.createDataChannel("chat");wire(dc,id);}
+   pc.onconnectionstatechange=()=>{if(["failed","closed","disconnected"].includes(pc.connectionState)){peers.delete(id);count();}};
+   return item;
+ }
+ async function makeOffer(){
+   if(!window.RTCPeerConnection){setStatus("hostState","このSafariではWebRTCが使えないみたい。");return;}
+   const id=crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());
+   const pc=new RTCPeerConnection({iceServers:[]});
+   const item=attach(pc,id,"友達",true);
+   item.dc=pc.createDataChannel("chat");
+   item.dc.onopen=()=>{count();addMsg("システム","友達が接続したよ！");};
+   item.dc.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==="chat"){addMsg(m.name,m.text);sendToAll(m,id);}}catch{}};
+   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+   await waitIce(pc);
+   pending={pc,id};
+   qr("hostQr",{kind:"offer",sdp:pc.localDescription.sdp,from:name});
+   show("hostQrWrap");setStatus("hostState","招待QRを表示中！友達に読み取ってもらってね。");
+ }
+ function waitIce(pc){return new Promise(resolve=>{if(pc.iceGatheringState==="complete")return resolve();let t=setTimeout(resolve,7000);pc.addEventListener("icegatheringstatechange",()=>{if(pc.iceGatheringState==="complete"){clearTimeout(t);resolve();}});});}
+ async function handleInvite(data){
+   if(data.kind!=="offer")return;
+   role="join";name=$("nickname").value.trim()||"ゲスト";show("joinPanel");hide("hostPanel");
+   const pc=new RTCPeerConnection({iceServers:[]});attach(pc,"host",data.from||"親機",false);
+   await pc.setRemoteDescription({type:"offer",sdp:data.sdp});
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);await waitIce(pc);
+   qr("answerQr",{kind:"answer",sdp:pc.localDescription.sdp,from:name});
+   show("answerWrap");setStatus("joinState","返事QRができたよ！親機に読み取ってもらってね。");
+   show("chatPanel");
+ }
+ async function handleAnswer(data){
+   if(!pending||data.kind!=="answer"){setStatus("hostState","有効な返事QRではないみたい。先に招待QRを作ってね。");return;}
+   await pending.pc.setRemoteDescription({type:"answer",sdp:data.sdp});
+   setStatus("hostState","返事を受け取ったよ！接続中…");
+   show("chatPanel");
+ }
+ async function startScan(videoId,canvasId,target){
+   if(!window.jsQR){alert("QR読み取り機能を読み込めなかったよ。ネット接続を確認してね。");return;}
+   try{scanTarget=target;const v=$(videoId);scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});v.srcObject=scanStream;v.classList.remove("hidden");await v.play();
+     const c=$(canvasId),ctx=c.getContext("2d");
+     const tick=()=>{if(!scanStream)return;c.width=v.videoWidth;c.height=v.videoHeight;if(c.width){ctx.drawImage(v,0,0,c.width,c.height);const im=ctx.getImageData(0,0,c.width,c.height);const code=jsQR(im.data,im.width,im.height);if(code){stopScan();try{const raw=decodeURIComponent(code.data.split("#").pop());const data=JSON.parse(raw);if(target==="invite")handleInvite(data);else handleAnswer(data);}catch(e){alert("QRの内容を読み取れなかったよ。");}return;}}requestAnimationFrame(tick);};requestAnimationFrame(tick);
+   }catch(e){alert("カメラを使えなかったよ。Safariのカメラ許可とHTTPS接続を確認してね。");}
+ }
+ function stopScan(){if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null;}$("camera").classList.add("hidden");$("joinCamera").classList.add("hidden");}
+ $("hostBtn").onclick=()=>{role="host";name=$("nickname").value.trim()||"親機";show("hostPanel");hide("joinPanel");show("chatPanel");addMsg("システム",name+" がルームを作ったよ。");};
+ $("joinBtn").onclick=()=>{role="join";name=$("nickname").value.trim()||"ゲスト";show("joinPanel");hide("hostPanel");};
+ $("inviteBtn").onclick=()=>makeOffer().catch(e=>setStatus("hostState","招待作成に失敗："+e.message));
+ $("scanAnswerBtn").onclick=()=>startScan("camera","scanCanvas","answer");
+ $("scanInviteBtn").onclick=()=>startScan("joinCamera","joinCanvas","invite");
+ $("sendBtn").onclick=()=>{const text=$("message").value.trim();if(!text)return;const m={type:"chat",name,text};addMsg(name,text);if(role==="host")sendToAll(m);else sendToAll(m);$("message").value="";};
+ $("message").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click();});
+ // Opened QR invite URLs are delivered as URL fragments.
+ if(location.hash.length>1){try{const data=JSON.parse(decodeURIComponent(location.hash.slice(1)));if(data.kind==="offer"){setTimeout(()=>handleInvite(data).catch(e=>setStatus("joinState","接続準備に失敗："+e.message)),500);}}catch{}}
+})();
+</script>
+</body>
+</html>
